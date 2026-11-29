@@ -87,3 +87,20 @@ test('Telegram text is HTML-safe', () => {
   const [out] = run(p);
   assert.match(out.json.telegramText, /&lt;tag&gt; &amp; stuff/);
 });
+
+test('removes personal data from workflow and node names too', () => {
+  const p = sample({ workflow: { id: 'w5', name: 'Lead intake for jane.doe@example.com' } });
+  p.execution.error.node = { name: 'Call +44 7700 900123' };
+  const [out] = run(p);
+  for (const field of [out.json.workflowName, out.json.nodeName, out.json.title, out.json.telegramText]) {
+    assert.doesNotMatch(field, /jane|7700/);
+  }
+  assert.equal(out.json.severity, 'critical');
+});
+
+test('removes token values in query strings', () => {
+  const p = sample();
+  p.execution.error.message = 'GET https://api.example.com/v1?access_token=abc123short&x=1 failed';
+  const [out] = run(p);
+  assert.doesNotMatch(out.json.message, /abc123short/);
+});
