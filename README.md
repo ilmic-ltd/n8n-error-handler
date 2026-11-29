@@ -20,7 +20,7 @@ Any workflow fails
 
 | Feature | Why it matters |
 |---|---|
-| **Personal data removed** | Emails, phone numbers (UK, Turkish and others), tokens and long secrets are replaced with `[email]`, `[phone]`, `[redacted]` before anything is stored or sent. Better for UK GDPR. |
+| **Personal data removed** | In the error message, workflow name and node name, emails, phone numbers (UK, Turkish and others), tokens and long secrets are replaced with `[email]`, `[phone]`, `[redacted]` before anything goes to Notion or Telegram. Better for UK GDPR. (n8n's own execution history may still hold the raw error; see Limitations.) |
 | **Severity levels** | `critical` and `high` alert you now; `low` is only logged for your daily review. Rules are based on the workflow name. |
 | **Repeat grouping** | The same error from the same node alerts once per hour, not fifty times. The next alert tells you how many were grouped. |
 | **Works when things break** | If Notion is down, the Telegram alert still goes out (and vice versa). |
@@ -44,7 +44,7 @@ Create a full-page database called **Workflow Errors** with these properties (na
 | `Execution` | URL | link to the failed run |
 | `Time` | Date | |
 
-Share the database with your n8n Notion integration (••• → Connections).
+Share the database with your n8n Notion integration (••• → Connections). The integration needs read and insert content capabilities.
 
 ### 2. Import the workflow
 
@@ -53,7 +53,7 @@ In n8n: **Workflows → Import from file** → choose [`workflows/error-handler.
 ### 3. Connect accounts and IDs
 
 - **Log to Notion**: select your Notion credential and paste your database ID in place of `PASTE_YOUR_NOTION_DATABASE_ID`. (The ID is the 32-character code in the database URL.)
-- **Alert on Telegram**: select your Telegram bot credential and replace `PASTE_YOUR_TELEGRAM_CHAT_ID` with your chat or group ID.
+- **Alert on Telegram**: select your Telegram bot credential and replace `PASTE_YOUR_TELEGRAM_CHAT_ID` with your chat or group ID. Send your bot a message first (or add it to the group), otherwise Telegram will not let it message you.
 
 ### 4. Adjust the settings
 
@@ -73,12 +73,14 @@ Change the rules to match how you name your workflows. To force a level for one 
 
 ### 5. Turn it on
 
-1. **Activate** this error workflow (repeat grouping only works on active runs).
+1. **Save** this error workflow. It does not need to be activated: n8n runs it whenever a workflow that points to it fails.
 2. In **every** production workflow: **Settings → Error workflow → Error Handler (Notion log + Telegram alert)** → Save.
 
 ### 6. Test it
 
-Make a small test workflow with a **Stop and Error** node, set this as its error workflow, activate it and let it run. You should get a Notion row and, if its name matches a critical or high rule, a Telegram message.
+n8n only calls the error workflow for **production** runs. Clicking **Execute workflow** by hand on a failing workflow will not trigger it.
+
+Make a test workflow called `Error handler test [high]` with a **Schedule Trigger** (every minute) followed by a **Stop and Error** node. Set this handler as its error workflow, **activate** the test workflow and wait a minute. You should get a Notion row and a Telegram message. Deactivate the test workflow afterwards. A step-by-step version is in [`docs/launch/import-test-checklist.md`](docs/launch/import-test-checklist.md).
 
 ## Daily habit
 
@@ -92,7 +94,12 @@ node --test   # Node 20 or later
 
 ## Limitations
 
-- n8n keeps the repeat-grouping memory only for active (production) runs, so manual test runs always alert.
+- An error is marked as seen before Notion and Telegram are called. If both fail for the first occurrence, repeats inside the window are still grouped, so that error may not reach you until the window ends. Grouped repeats are not logged to Notion either; the next alert reports how many there were.
+- Errors that differ only in the personal data they contained (for example two different email addresses) are grouped together, because grouping runs on the cleaned message.
+- The grouping memory is n8n workflow static data. Under heavy parallel failures it is best-effort and may let a duplicate alert through.
+- n8n runs the two branches one after the other (Notion first), so a slow Notion response delays the Telegram alert.
+- If the failure happened before an execution existed, the "Open execution" link points to your n8n home page.
+- n8n may keep the raw, uncleaned error in its own execution history, depending on your execution-saving settings.
 - The cleaner catches common patterns, not every possible personal detail. Avoid putting client data into error messages in the first place.
 - Notion's API allows about 3 requests a second; a storm of errors may drop some log rows (Telegram still alerts).
 
@@ -117,6 +124,7 @@ node --test   # Node 20 or later
 2. n8n'de **Workflows → Import from file** ile `workflows/error-handler.json` dosyasını içe aktarın.
 3. Notion ve Telegram bağlantılarınızı seçin; `PASTE_YOUR_NOTION_DATABASE_ID` ve `PASTE_YOUR_TELEGRAM_CHAT_ID` yerine kendi bilgilerinizi yazın.
 4. **Normalise & classify** düğümünün başındaki ayarları kendi iş akışı adlarınıza göre düzenleyin.
-5. Bu akışı **aktif edin**, sonra her canlı iş akışında **Settings → Error workflow** olarak bunu seçin.
+5. Bu akışı **kaydedin** (aktif etmeniz gerekmez), sonra her canlı iş akışında **Settings → Error workflow** olarak bunu seçin.
+6. Test için: n8n hata akışını sadece canlı (production) çalıştırmalarda tetikler, elle **Execute workflow** ile tetiklenmez. Adında `[high]` geçen, **Schedule Trigger → Stop and Error** içeren bir test akışı oluşturun ve aktif edin.
 
 Bu şablon, [ILMIC](https://ilmic.co.uk) tarafından kendi canlı sistemlerimizde kullanılmaktadır. Kurulumda yardım isterseniz web sitemizden bize ulaşabilirsiniz.
